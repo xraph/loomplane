@@ -90,9 +90,9 @@ require (
 	github.com/xraph/relay v1.8.4
 	github.com/xraph/shield v1.10.4
 	github.com/xraph/shield/integrations/nexusguard v1.10.4
-	github.com/xraph/trove v1.8.4
-	github.com/xraph/trove/drivers/s3driver v1.8.4
-	github.com/xraph/trove/extension v1.8.4
+	github.com/xraph/trove v1.8.6
+	github.com/xraph/trove/drivers/s3driver v1.8.6
+	github.com/xraph/trove/extension v1.8.6
 	github.com/xraph/vault v1.8.4
 	github.com/xraph/warden v1.8.5
 	github.com/xraph/weave v1.9.7
@@ -102,9 +102,9 @@ require (
 	go.opentelemetry.io/otel v1.47.0
 	go.opentelemetry.io/otel/sdk v1.47.0
 	go.opentelemetry.io/otel/trace v1.47.0
-	golang.org/x/crypto v0.59.0
+	golang.org/x/crypto v0.60.0
 	golang.org/x/mod v0.43.0
-	golang.org/x/net v0.62.0
+	golang.org/x/net v0.64.0
 	golang.org/x/oauth2 v0.38.0
 	golang.org/x/sync v0.25.0
 	golang.org/x/sys v0.50.0
