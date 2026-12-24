@@ -12,10 +12,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+	authid "github.com/xraph/authsome/id"
 	cpid "github.com/xraph/ctrlplane/id"
 	heraldid "github.com/xraph/herald/id"
 
 	"github.com/xraph/loomplane/internal/config"
+	lpclient "github.com/xraph/loomplane/pkg/client"
 )
 
 const consoleAPI = "/api/_console/api/dashboard/v1"
@@ -543,4 +546,57 @@ func consoleBearer(t *testing.T, base, token string) consoleReply {
 		t.Fatal(err)
 	}
 	return consoleReply{status: res.StatusCode, contentType: res.Header.Get("Content-Type"), body: raw.String()}
+}
+
+// A token carries its user's ID whoever holds it, so the console has to ask
+// who that is. loomctl's token is Ada's for the API alone, and a session
+// acting for Ada isn't Ada.
+func TestConsole_takesOnlyTheAdminsOwnSession(t *testing.T) {
+	cfg := config.Defaults()
+	r, owner := freshSetup(t, &cfg)
+	defer r.stop()
+	if code, body := owner.setup(ada); code != http.StatusOK {
+		t.Fatalf("setup: %d %s", code, body)
+	}
+	anon := &setupClient{t: t, base: owner.base, key: owner.key}
+	unknown := consoleCall(anon, http.MethodGet, "/api/_nothing_here", "")
+	// requireRefused tries token both ways a request can carry one.
+	requireRefused := func(who, token string) {
+		t.Helper()
+		if got := consoleBearer(t, owner.base, token); got != unknown {
+			t.Errorf("%s as a bearer token: %+v, want the unknown-path answer", who, got)
+		}
+		requireHidden(t, &setupClient{t: t, base: owner.base, key: owner.key, cookie: &http.Cookie{Name: owner.cookie.Name, Value: token}}, who+" as a cookie")
+	}
+	if got := consoleBearer(t, owner.base, owner.cookie.Value); got.status != http.StatusOK {
+		t.Fatalf("Ada's own session: %+v", got)
+	}
+
+	login, err := lpclient.StartDeviceLogin(t.Context(), owner.base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if status, raw, _ := owner.send(http.MethodPost, "/authsome/v1/oauth/device/complete", map[string]string{"user_code": login.UserCode, "action": "approve"}); status != http.StatusOK {
+		t.Fatalf("approve loomctl: %d %s", status, raw)
+	}
+	tok, err := login.Wait(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The API takes it, so the console's answer isn't about a dead token.
+	if _, err = lpclient.New(owner.base, tok.AccessToken).Organizations(t.Context()); err != nil {
+		t.Fatalf("loomctl's token on the API: %v", err)
+	}
+	requireRefused("Ada's loomctl token", tok.AccessToken)
+
+	// Ada's session, marked as one an agent holds.
+	conn, err := pgx.Connect(t.Context(), cfg.Database.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close(context.Background())
+	if _, err = conn.Exec(t.Context(), `UPDATE authsome_sessions SET delegation_id = $1 WHERE client_id = ''`, authid.NewDelegationID().String()); err != nil {
+		t.Fatal(err)
+	}
+	requireRefused("a session acting for Ada", owner.cookie.Value)
 }
