@@ -70,7 +70,8 @@ func (c consoleChecker) CheckAuth(ctx context.Context, r *http.Request) (*dashau
 // consoleUser resolves the request's session the way authsome's dashboard
 // checker does, DPoP binding included, and reads the user's roles in
 // Loomplane's app live from Warden. admin says whether they hold a platform
-// role. Anything that fails resolves to nobody.
+// role. Anything that fails resolves to nobody, and so does a token that
+// isn't the user's own sign-in.
 func (e *Extension) consoleUser(ctx context.Context, r *http.Request) (u *dashauth.UserInfo, admin bool) {
 	scheme, token := authmw.ExtractCredentialFromContext(ctx, r, e.cfg.Identity.SessionCookie)
 	if token == "" {
@@ -78,6 +79,12 @@ func (e *Extension) consoleUser(ctx context.Context, r *http.Request) (u *dashau
 	}
 	sess, err := e.engine.ResolveSessionByToken(ctx, token)
 	if err != nil {
+		return nil, false
+	}
+	// Both of these carry the user's ID without being the user's own sign-in:
+	// a token issued to an OAuth client, loomctl's included, and a session
+	// that acts for them. Neither runs the console.
+	if sess.ClientID != "" || sess.IsDelegated() {
 		return nil, false
 	}
 	if authmw.EnforceDPoPForRequest(
